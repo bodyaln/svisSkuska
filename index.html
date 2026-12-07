@@ -160,7 +160,11 @@ h1{font-size:28px;font-weight:900;margin:8px 0 4px}
   .stat b{font-size:17px}
   .stat span{font-size:11px}
   .sec-t{font-size:15px;margin:12px 0 6px}
-  .lecs{gap:6px}
+  .lecs{gap:6px;grid-template-columns:1fr 1fr}
+  .lec:first-child{grid-column:1 / -1}
+  .lec:not(:first-child) .radio{display:none}
+  .lec .meta{min-width:0}
+  .lec:not(:first-child) .meta{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .lec{padding:7px 10px;gap:10px;border-radius:12px;font-size:14px;box-shadow:0 3px 0 var(--line)}
   .lec.on{box-shadow:0 3px 0 var(--blue-d)}
   .lec .ic{width:30px;height:30px;border-radius:9px;font-size:14px}
@@ -303,13 +307,15 @@ h1{font-size:28px;font-weight:900;margin:8px 0 4px}
 
 <script>
 let Q = [];
-// Prednášky: pri novej prednáške pridaj riadok, napr. F:{name:'Názov', color:'#14b8a6'}
+// Prednášky: pri novej prednáške pridaj riadok, napr. H:{name:'Názov', color:'#6366f1'}
 const LECS = {
   A:{name:'AI etika', color:'#ce82ff'},
   B:{name:'Rozvoj osobnosti', color:'#ff9600'},
   C:{name:'Osobný brand', color:'#1cb0f6'},
   D:{name:'Investovanie', color:'#58cc02'},
-  E:{name:'Payments', color:'#f43f5e'}
+  E:{name:'Payments', color:'#f43f5e'},
+  F:{name:'Interview', color:'#14b8a6'},
+  G:{name:'eZdravie', color:'#eab308'}
 };
 const L = 'abcde';
 const $ = id => document.getElementById(id);
@@ -340,7 +346,7 @@ function renderHome(){
     lecs.appendChild(b);
   }
   const pool = scopePool();
-  $('mSeqS').textContent = S.scope === 'all' ? 'A → E, jedna za druhou' : 'otázky jedna za druhou';
+  $('mSeqS').textContent = S.scope === 'all' ? 'A → G, jedna za druhou' : 'otázky jedna za druhou';
   const wrong = pool.filter(q => S.stats[q.id]?.last === false);
   $('wrongCnt').textContent = wrong.length + ' ' + plural(wrong.length);
   $('mWrong').disabled = !wrong.length;
