@@ -307,7 +307,7 @@ h1{font-size:28px;font-weight:900;margin:8px 0 4px}
 
 <script>
 let Q = [];
-// Prednášky: pri novej prednáške pridaj riadok, napr. H:{name:'Názov', color:'#6366f1'}
+// Prednášky: pri novej prednáške pridaj riadok, napr. I:{name:'Názov', color:'#0ea5e9'}
 const LECS = {
   A:{name:'AI etika', color:'#ce82ff'},
   B:{name:'Rozvoj osobnosti', color:'#ff9600'},
@@ -315,7 +315,8 @@ const LECS = {
   D:{name:'Investovanie', color:'#58cc02'},
   E:{name:'Payments', color:'#f43f5e'},
   F:{name:'Interview', color:'#14b8a6'},
-  G:{name:'eZdravie', color:'#eab308'}
+  G:{name:'eZdravie', color:'#eab308'},
+  H:{name:'Korupcia', color:'#6366f1'}
 };
 const L = 'abcde';
 const $ = id => document.getElementById(id);
@@ -346,7 +347,7 @@ function renderHome(){
     lecs.appendChild(b);
   }
   const pool = scopePool();
-  $('mSeqS').textContent = S.scope === 'all' ? 'A → G, jedna za druhou' : 'otázky jedna za druhou';
+  $('mSeqS').textContent = S.scope === 'all' ? 'A → H, jedna za druhou' : 'otázky jedna za druhou';
   const wrong = pool.filter(q => S.stats[q.id]?.last === false);
   $('wrongCnt').textContent = wrong.length + ' ' + plural(wrong.length);
   $('mWrong').disabled = !wrong.length;
@@ -412,7 +413,7 @@ function next(){
   order = shuffleOptions(cur);
   const lec = LECS[cur.lec];
   $('qTag').style.background = lec.color;
-  $('qTag').textContent = `${cur.lec} · ${lec.name} · №${cur.n}`;
+  $('qTag').textContent = `${cur.lec} · ${lec.name} · ${cur.b ? 'bonus' : '№' + cur.n}`;
   $('qText').textContent = cur.q;
   $('qHint').textContent = S.count
     ? (cur.c.length === 1 ? 'Správna je jedna odpoveď' : `Počet správnych odpovedí: ${cur.c.length}`)
@@ -507,7 +508,7 @@ function renderBrowse(){
     if (t && !(q.q + ' ' + q.o.join(' ')).toLowerCase().includes(t)) continue;
     const d = document.createElement('div'); d.className = 'bq';
     const tag = document.createElement('span'); tag.className = 'tag'; tag.style.background = LECS[q.lec].color;
-    tag.textContent = `${q.lec} · ${LECS[q.lec].name} · №${q.n}`;
+    tag.textContent = `${q.lec} · ${LECS[q.lec].name} · ${q.b ? 'bonus' : '№' + q.n}`;
     const h = document.createElement('h4'); h.textContent = q.q;
     const ol = document.createElement('ol');
     q.o.forEach((o,i) => { const li = document.createElement('li'); li.textContent = o + (q.c.includes(i) ? '  ✓' : ''); if (q.c.includes(i)) li.className = 'c'; ol.appendChild(li); });
