@@ -1,6 +1,6 @@
 // Pri zmene súborov zvýš verziu, aby sa cache obnovila
-const CACHE = 'skuska-v7';
-const FILES = ['./', './index.html', './questions.json', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE = 'skuska-v8';
+const FILES = ['./', './index.html', './questions.json', './shortanswers.json', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

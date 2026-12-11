@@ -106,6 +106,13 @@ h1{font-size:28px;font-weight:900;margin:8px 0 4px}
 .a.miss{border-color:var(--green);border-style:dashed;box-shadow:0 3px 0 var(--green-d)}
 .a.miss .bx{border-color:var(--green)}
 .a .at{flex:1}
+.mode.wide{grid-column:1 / -1;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sa-in{width:100%;border:2px solid var(--line);border-radius:14px;padding:13px 14px;font:inherit;font-size:16px;font-weight:700;background:var(--card);color:var(--ink);outline:none;-webkit-appearance:none;appearance:none}
+.sa-in:focus{border-color:var(--blue)}
+.sa-in.ok{border-color:var(--green);background:var(--green-bg)}
+.sa-in.bad{border-color:var(--red);background:var(--red-bg)}
+.sa-ans{margin-top:8px;padding:10px 12px;border-radius:12px;border:2px dashed var(--green);font-weight:800;color:var(--green-t)}
+.ovr{background:none;border:0;padding:0;margin-top:4px;color:var(--ink);opacity:.75;font-weight:700;font-size:13px;text-decoration:underline}
 .a .ol{display:none;flex:none;font-size:13px;font-weight:800;color:var(--mute);margin-left:4px}
 .ans.done .a .ol{display:inline}
 .a:disabled{cursor:default}
@@ -247,6 +254,7 @@ h1{font-size:28px;font-weight:900;margin:8px 0 4px}
     <button class="mode" data-mode="rand"><b>Náhodne</b><span>otázky v premiešanom poradí</span></button>
     <button class="mode" data-mode="wrong" id="mWrong"><b>Moje chyby</b><span id="wrongCnt">0 otázok</span></button>
     <button class="mode" data-mode="browse"><b>Prehľad</b><span>otázky so správnymi odpoveďami</span></button>
+    <button class="mode wide" data-mode="sa" id="mSa"><b>✍️ Doplň odpoveď</b><span id="saCnt">skratky a pojmy – odpoveď napíšeš sám</span></button>
   </div>
 
   <div class="sec-t">Nastavenia</div>
@@ -275,7 +283,7 @@ h1{font-size:28px;font-weight:900;margin:8px 0 4px}
   <div class="foot-in">
     <div class="fb hidden" id="fb">
       <div class="em" id="fbEm"></div>
-      <div><h3 id="fbH"></h3><p id="fbP"></p></div>
+      <div><h3 id="fbH"></h3><p id="fbP"></p><button class="ovr hidden" id="ovr">Moja odpoveď je správna – započítať</button></div>
     </div>
     <button class="btn" id="mainBtn" disabled>Skontrolovať</button>
   </div>
@@ -306,7 +314,7 @@ h1{font-size:28px;font-weight:900;margin:8px 0 4px}
 </div>
 
 <script>
-let Q = [];
+let Q = [], SA = [];
 // Prednášky: pri novej prednáške pridaj riadok, napr. I:{name:'Názov', color:'#0ea5e9'}
 const LECS = {
   A:{name:'AI etika', color:'#ce82ff'},
@@ -347,6 +355,9 @@ function renderHome(){
     lecs.appendChild(b);
   }
   const pool = scopePool();
+  const nSa = saPool().length;
+  $('saCnt').textContent = nSa + ' ' + plural(nSa) + ' · skratky a pojmy, odpoveď napíšeš sám';
+  $('mSa').disabled = !nSa;
   $('mSeqS').textContent = S.scope === 'all' ? 'A → H, jedna za druhou' : 'otázky jedna za druhou';
   const wrong = pool.filter(q => S.stats[q.id]?.last === false);
   $('wrongCnt').textContent = wrong.length + ' ' + plural(wrong.length);
@@ -388,12 +399,36 @@ function shuffleOptions(q){
   return res;
 }
 
+// ---------- doplňovačka ----------
+const saPool = () => SA.filter(q => S.scope === 'all' || q.lec === S.scope);
+const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '');
+function lev(a, b){
+  const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 9;
+  let prev = Array.from({length: n + 1}, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const row = [i];
+    for (let j = 1; j <= n; j++) row[j] = Math.min(prev[j] + 1, row[j-1] + 1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[n];
+}
+function saMatch(input, q){
+  const x = norm(input); if (!x) return false;
+  return q.a.concat([q.show]).some(alt => {
+    const y = norm(alt);
+    if (x === y) return true;
+    if (/^\d+$/.test(y) || y.length < 6) return false;      // čísla a krátke skratky musia sedieť presne
+    return lev(x, y) <= (y.length >= 15 ? 2 : 1);           // tolerancia preklepov pri dlhších odpovediach
+  });
+}
+
 function start(mode){
   const pool = scopePool();
   if (mode === 'browse') return openBrowse();
   lastMode = mode;
   let list;
-  if (mode === 'wrong') list = shuffle(pool.filter(q => S.stats[q.id]?.last === false));
+  if (mode === 'sa') list = shuffle(saPool());
+  else if (mode === 'wrong') list = shuffle(pool.filter(q => S.stats[q.id]?.last === false));
   else if (mode === 'rand') list = shuffle(pool);
   else list = pool.slice(); // seq: Q is already sorted by lecture and number
   if (!list.length) return;
@@ -410,15 +445,24 @@ function show(id){
 function next(){
   if (!queue.length) return finish();
   cur = queue.shift(); picked = new Set(); checked = false;
-  order = shuffleOptions(cur);
+  order = cur.sa ? [] : shuffleOptions(cur);
   const lec = LECS[cur.lec];
   $('qTag').style.background = lec.color;
-  $('qTag').textContent = `${cur.lec} · ${lec.name} · ${cur.b ? 'bonus' : '№' + cur.n}`;
+  $('qTag').textContent = cur.sa ? `${cur.lec} · ${lec.name} · doplň` : `${cur.lec} · ${lec.name} · ${cur.b ? 'bonus' : '№' + cur.n}`;
   $('qText').textContent = cur.q;
-  $('qHint').textContent = S.count
-    ? (cur.c.length === 1 ? 'Správna je jedna odpoveď' : `Počet správnych odpovedí: ${cur.c.length}`)
+  $('qHint').textContent = cur.sa ? 'Napíš odpoveď – veľkosť písmen ani diakritika nevadia'
+    : S.count ? (cur.c.length === 1 ? 'Správna je jedna odpoveď' : `Počet správnych odpovedí: ${cur.c.length}`)
     : 'Označ všetky správne odpovede';
   const box = $('ans'); box.innerHTML = ''; box.classList.remove('done');
+  $('ovr').classList.add('hidden');
+  if (cur.sa) {
+    const inp = document.createElement('input');
+    inp.className = 'sa-in'; inp.id = 'saIn'; inp.type = 'text'; inp.placeholder = 'Tvoja odpoveď…';
+    inp.autocomplete = 'off'; inp.autocapitalize = 'off'; inp.spellcheck = false; inp.setAttribute('autocorrect','off'); inp.enterKeyHint = 'done';
+    inp.oninput = () => { $('mainBtn').disabled = !inp.value.trim(); };
+    box.appendChild(inp);
+    setTimeout(() => { try { inp.focus({preventScroll:true}); } catch(e) {} }, 60);
+  }
   order.forEach((oi, pos) => {
     const b = document.createElement('button');
     b.className = 'a'; b.dataset.i = oi;
@@ -445,14 +489,23 @@ function toggle(oi){
 function check(){
   $('ans').classList.add('done');
   checked = true;
+  let ok;
+  if (cur.sa) {
+    const inp = $('saIn'); inp.disabled = true; inp.blur();
+    ok = saMatch(inp.value, cur);
+    inp.classList.add(ok ? 'ok' : 'bad');
+    const d = document.createElement('div'); d.className = 'sa-ans'; d.textContent = '✓ ' + cur.show;
+    $('ans').appendChild(d);
+  } else {
   const corr = new Set(cur.c);
-  const ok = picked.size === corr.size && [...picked].every(i => corr.has(i));
+  ok = picked.size === corr.size && [...picked].every(i => corr.has(i));
   document.querySelectorAll('.a').forEach(b => {
     const i = +b.dataset.i; b.disabled = true; b.classList.remove('sel');
     if (corr.has(i) && picked.has(i)) b.classList.add('ok');
     else if (picked.has(i)) b.classList.add('bad');
     else if (corr.has(i)) b.classList.add('miss');
   });
+  }
   const s = st(cur.id);
   const first = !(cur.id in firstTry);
   if (first) firstTry[cur.id] = ok;
@@ -463,7 +516,8 @@ function check(){
   $('fb').classList.remove('hidden');
   $('fbEm').textContent = ok ? '✓' : '✕';
   $('fbH').textContent = ok ? pick(['Výborne!','Správne!','Super!','Len tak ďalej!']) : 'Nesprávne';
-  $('fbP').textContent = ok ? (streak >= 3 ? `Séria ${streak} 🔥` : '') : 'Správne sú orámované zelenou.';
+  $('fbP').textContent = ok ? (streak >= 3 ? `Séria ${streak} 🔥` : '') : (cur.sa ? 'Správna odpoveď je pod tvojou. Otázka sa vráti.' : 'Správne sú orámované zelenou.');
+  $('ovr').classList.toggle('hidden', ok || !cur.sa);
   $('explT').textContent = cur.ex || '';
   $('expl').classList.toggle('hidden', !cur.ex);
   $('expl').className = 'expl ' + (ok ? 'ok' : 'bad') + (cur.ex ? '' : ' hidden');
@@ -475,6 +529,18 @@ function check(){
 const pick = a => a[Math.random()*a.length|0];
 
 $('mainBtn').onclick = () => checked ? next() : check();
+$('ovr').onclick = () => {
+  const s = st(cur.id);
+  s.w = Math.max(0, s.w - 1); s.r++; s.box = Math.min((s.box||0)+1, 3); s.last = true;
+  if (queue[queue.length - 1] === cur) queue.pop();
+  if (firstTry[cur.id] === false) firstTry[cur.id] = true;
+  done++; streak++; sessBest = Math.max(sessBest, streak); S.best = Math.max(S.best, streak); save();
+  $('saIn').classList.replace('bad', 'ok');
+  $('foot').className = 'foot ok'; $('fbEm').textContent = '✓'; $('fbH').textContent = 'Započítané'; $('fbP').textContent = '';
+  $('expl').className = 'expl ok'; $('ovr').classList.add('hidden');
+  const m = $('mainBtn'); m.className = 'btn green';
+  $('progBar').style.width = (done/total*100) + '%'; $('streak').textContent = '🔥' + streak;
+};
 $('quit').onclick = () => { show('home'); renderHome(); };
 
 function finish(){
@@ -483,13 +549,13 @@ function finish(){
   $('eAcc').textContent = Math.round(good/total*100) + '%';
   $('eStr').textContent = sessBest;
   $('endTitle').textContent = good === total ? 'Bez chyby!' : 'Hotovo!';
-  const wr = Q.filter(q => firstTry[q.id] === false);
+  const wr = Q.concat(SA).filter(q => firstTry[q.id] === false);
   $('endWrong').innerHTML = wr.length ? '<div class="sec-t">Chyby v tomto kole</div>' : '';
   for (const q of wr){
     const d = document.createElement('div');
     d.textContent = q.q;
     const e = document.createElement('em');
-    e.textContent = '✓ ' + q.c.map(i => q.o[i]).join(' · ');
+    e.textContent = '✓ ' + (q.sa ? q.show : q.c.map(i => q.o[i]).join(' · '));
     d.appendChild(e); $('endWrong').appendChild(d);
   }
   $('againBtn').textContent = lastMode === 'wrong' ? 'Znova chyby' : 'Znova od začiatku';
@@ -516,6 +582,19 @@ function renderBrowse(){
     if (q.ex){ const n = document.createElement('p'); n.className = 'bex'; n.textContent = '💡 ' + q.ex; d.appendChild(n); }
     list.appendChild(d);
   }
+  const saList = saPool().filter(q => !t || (q.q + ' ' + q.show).toLowerCase().includes(t));
+  if (saList.length) {
+    const h = document.createElement('div'); h.className = 'sec-t'; h.textContent = '✍️ Doplň odpoveď'; list.appendChild(h);
+    for (const q of saList) {
+      const d = document.createElement('div'); d.className = 'bq';
+      const tag = document.createElement('span'); tag.className = 'tag'; tag.style.background = LECS[q.lec].color;
+      tag.textContent = `${q.lec} · ${LECS[q.lec].name} · doplň`;
+      const h4 = document.createElement('h4'); h4.textContent = q.q;
+      const a = document.createElement('p'); a.className = 'sa-ans'; a.textContent = '✓ ' + q.show;
+      const n = document.createElement('p'); n.className = 'bex'; n.textContent = '💡 ' + q.ex;
+      d.append(tag, h4, a, n); list.appendChild(d);
+    }
+  }
   if (!list.children.length) list.innerHTML = '<p class="sub">Nič sa nenašlo</p>';
 }
 $('bSearch').oninput = renderBrowse;
@@ -524,7 +603,7 @@ $('bQuit').onclick = () => { show('home'); renderHome(); };
 /* ---------- keyboard ---------- */
 document.addEventListener('keydown', e => {
   if ($('quiz').classList.contains('hidden')) return;
-  const n = parseInt(e.key, 10);
+  const n = e.target && e.target.tagName === 'INPUT' ? NaN : parseInt(e.key, 10);
   if (n >= 1 && n <= order.length && !checked) toggle(order[n-1]);
   if (e.key === 'Enter' && !$('mainBtn').disabled) { e.preventDefault(); $('mainBtn').click(); }
 });
@@ -534,6 +613,8 @@ document.addEventListener('touchstart', () => {}, {passive:true});
 const setFootH = () => document.documentElement.style.setProperty('--foot-h', $('foot').offsetHeight + 'px');
 if ('ResizeObserver' in window) new ResizeObserver(setFootH).observe($('foot')); else addEventListener('resize', setFootH);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+fetch('shortanswers.json', {cache: 'no-cache'}).then(r => r.json())
+  .then(d => { SA = d.map(q => ({...q, sa: 1})); if (Q.length) renderHome(); }).catch(() => {});
 fetch('questions.json', {cache: 'no-cache'})
   .then(r => r.json())
   .then(data => { data.forEach(q => { if (!LECS[q.lec]) LECS[q.lec] = {name:'Prednáška ' + q.lec, color:'#64748b'}; });
